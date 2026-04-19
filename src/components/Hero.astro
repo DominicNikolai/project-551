@@ -1,0 +1,323 @@
+<div class='carousel-container'>
+  <div class='carousel-items'></div>
+</div>
+
+<div class='switch' id='controls'>
+  <button class='switch-button' id='resetBtn'>
+    <span class='indicator-dot'></span>
+    RESET
+  </button>
+  <button class='switch-button switch-button-current' id='circleBtn'>
+    <span class='indicator-dot'></span>
+    CIRCLE
+  </button>
+  <button class='switch-button' id='waveBtn'>
+    <span class='indicator-dot'></span>
+    WAVE
+  </button>
+  <button class='switch-button' id='staggerBtn'>
+    <span class='indicator-dot'></span>
+    STAGGER
+  </button>
+  <button class='switch-button' id='gridBtn'>
+    <span class='indicator-dot'></span>
+    GRID
+  </button>
+  <button class='switch-button' id='fanBtn'>
+    <span class='indicator-dot'></span>
+    FAN
+  </button>
+  <button class='switch-button' id='depthBtn'>
+    <span class='indicator-dot'></span>
+    3D DEPTH
+  </button>
+</div>
+
+<script>
+  import { baseUrl } from '@/utils/functions';
+  import { gsap } from 'gsap';
+  import { Draggable } from 'gsap/Draggable';
+  import { InertiaPlugin } from 'gsap/InertiaPlugin';
+
+  gsap.registerPlugin(Draggable, InertiaPlugin);
+
+  gsap.set('.switch', { opacity: 0, visibility: 'hidden' });
+
+  const CONFIG = {
+    totalCards: 12,
+    wheelRadius: 35,
+    images: Array.from({ length: 12 }, (_, i) =>
+      baseUrl(`/assets/a${i + 1}.avif`)
+    ),
+    animations: {
+      initialDuration: 1,
+      rotationDuration: 0.64,
+      flipDuration: 0.64,
+      transitionDuration: 1.2,
+      circleTransitionDuration: 0.8
+    }
+  };
+
+  const carouselItemsEl = document.querySelector('.carousel-items');
+  const carouselContainerEl = document.querySelector('.carousel-container');
+  const resetBtn = document.getElementById('resetBtn');
+  const circleBtn = document.getElementById('circleBtn');
+  const waveBtn = document.getElementById('waveBtn');
+  const staggerBtn = document.getElementById('staggerBtn');
+  const gridBtn = document.getElementById('gridBtn');
+  const fanBtn = document.getElementById('fanBtn');
+  const depthBtn = document.getElementById('depthBtn');
+  const switchMenu = document.querySelector('.switch');
+  const allButtons = document.querySelectorAll('.switch-button');
+
+  let currentAnimation = 'circle';
+  let isTransitioning = false;
+  let activeAnimations = [];
+  let draggableInstance = null;
+  let originalZIndices = [];
+  let cardInitialAngles = [];
+
+  const getViewportSize = () => ({
+    width: window.innerWidth,
+    height: window.innerHeight
+  });
+
+  const getCardDimensions = () => ({
+    width: parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue('--card-width')
+    ),
+    height: parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue('--card-height')
+    )
+  });
+
+  function updateMenuState(newAnimation) {
+    allButtons.forEach(button =>
+      button.classList.remove('switch-button-current')
+    );
+    const map = {
+      circle: circleBtn,
+      wave: waveBtn,
+      stagger: staggerBtn,
+      grid: gridBtn,
+      fan: fanBtn,
+      depth: depthBtn
+    };
+    map[newAnimation]?.classList.add('switch-button-current');
+  }
+
+  function generateCards() {
+    carouselItemsEl.innerHTML = '';
+    for (let i = 1; i <= CONFIG.totalCards; i++) {
+      const cardEl = document.createElement('div');
+      cardEl.className = 'carousel-item';
+      const formattedNumber = String(i).padStart(3, '0');
+      const imageIndex = i - 1;
+
+      cardEl.style.backgroundImage = `url(${CONFIG.images[imageIndex] || CONFIG.images[0]})`;
+      cardEl.innerHTML = `<div class="card__number">${formattedNumber}</div>`;
+      cardEl.style.zIndex = i;
+
+      carouselItemsEl.appendChild(cardEl);
+    }
+    initializeZIndices();
+  }
+
+  function initializeZIndices() {
+    const cards = gsap.utils.toArray('.carousel-item');
+    originalZIndices = cards.map((card, index) => {
+      const zIndex = 100 + (CONFIG.totalCards - index);
+      gsap.set(card, { zIndex });
+      return zIndex;
+    });
+  }
+
+  function killActiveAnimations() {
+    gsap.killTweensOf('.carousel-items');
+    gsap.killTweensOf('.carousel-item');
+    activeAnimations.forEach(a => a?.kill && a.kill());
+    activeAnimations = [];
+  }
+
+  function setupCirclePositions(animated = true) {
+    const cards = gsap.utils.toArray('.carousel-item');
+    const viewportSize = Math.min(window.innerWidth, window.innerHeight);
+    const radius = viewportSize * (CONFIG.wheelRadius / 100);
+    const angleStep = (2 * Math.PI) / CONFIG.totalCards;
+
+    const currentRotation = gsap.getProperty('.carousel-items', 'rotation') || 0;
+    const currentRad = currentRotation * (Math.PI / 180);
+
+    const timeline = gsap.timeline();
+
+    cards.forEach((card, i) => {
+      const angle = i * angleStep + currentRad;
+      const x = radius * Math.cos(angle);
+      const y = radius * Math.sin(angle);
+
+      const vars = {
+        x,
+        y,
+        rotation: -currentRotation,
+        scale: 0.8
+      };
+
+      if (animated) {
+        timeline.to(
+          card,
+          {
+            ...vars,
+            duration: CONFIG.animations.transitionDuration,
+            ease: 'power2.inOut'
+          },
+          0
+        );
+      } else {
+        gsap.set(card, vars);
+      }
+    });
+
+    return timeline;
+  }
+
+  function setupDraggable(target = '.carousel-items') {
+    if (draggableInstance) {
+      draggableInstance.kill();
+      draggableInstance = null;
+    }
+
+    carouselItemsEl.classList.add('draggable');
+
+    draggableInstance = Draggable.create(target, {
+      type: 'rotation',
+      inertia: true,
+      throwResistance: 0.3,
+      onDrag: updateCardRotations,
+      onThrowUpdate: updateCardRotations
+    })[0];
+  }
+
+  function updateCardRotations() {
+    if (isTransitioning) return;
+    const rotation = this.rotation || 0;
+    const cards = gsap.utils.toArray('.carousel-item');
+
+    if (currentAnimation === 'circle') {
+      cards.forEach(card => gsap.set(card, { rotation: -rotation }));
+    }
+  }
+
+  function transitionToPattern(newPattern) {
+    if (isTransitioning) return;
+    isTransitioning = true;
+
+    updateMenuState(newPattern);
+    killActiveAnimations();
+
+    if (draggableInstance) {
+      draggableInstance.kill();
+      draggableInstance = null;
+    }
+
+    carouselItemsEl.classList.remove('draggable');
+    carouselContainerEl.onmousemove = null;
+
+    currentAnimation = newPattern;
+
+    const timeline = gsap.timeline({
+      onComplete: () => {
+        isTransitioning = false;
+        if (newPattern === 'circle') setupDraggable();
+      }
+    });
+
+    activeAnimations.push(timeline);
+
+    if (newPattern === 'circle') {
+      timeline.add(setupCirclePositions(true), 0);
+    }
+  }
+
+  function initializeCarousel() {
+    const cards = gsap.utils.toArray('.carousel-item');
+
+    gsap.set(cards, {
+      x: 0,
+      y: 0,
+      rotation: 0,
+      scale: 0,
+      opacity: 0
+    });
+
+    gsap.set('.switch', { opacity: 0, visibility: 'hidden' });
+
+    const timeline = gsap.timeline({
+      onComplete: () => {
+        isTransitioning = false;
+        setupDraggable();
+        gsap.to('.switch', { opacity: 1, visibility: 'visible', duration: 0.8 });
+      }
+    });
+
+    cards.forEach((card, i) => {
+      const delay = (cards.length - 1 - i) * 0.1;
+      gsap.set(card, { zIndex: 100 + (cards.length - 1 - i) });
+
+      timeline.to(
+        card,
+        {
+          opacity: 1,
+          scale: 0.8,
+          duration: 0.5
+        },
+        delay
+      );
+    });
+
+    timeline.to({}, { duration: 0.3 });
+    timeline.add(setupCirclePositions(true));
+
+    currentAnimation = 'circle';
+    activeAnimations.push(timeline);
+    updateMenuState('circle');
+
+    return timeline;
+  }
+
+  function resetCarousel() {
+    killActiveAnimations();
+
+    draggableInstance?.kill();
+    draggableInstance = null;
+
+    carouselContainerEl.onmousemove = null;
+
+    gsap.set('.carousel-items', { rotation: 0 });
+
+    gsap.to('.switch', {
+      opacity: 0,
+      visibility: 'hidden',
+      duration: 0.3,
+      onComplete: () => {
+        generateCards();
+        initializeCarousel();
+      }
+    });
+
+    currentAnimation = 'circle';
+    isTransitioning = false;
+    updateMenuState('circle');
+  }
+
+  function handleResize() {
+    if (!isTransitioning) transitionToPattern(currentAnimation);
+  }
+
+  resetBtn.addEventListener('click', resetCarousel);
+  circleBtn.addEventListener('click', () => transitionToPattern('circle'));
+
+  window.addEventListener('resize', handleResize);
+
+  generateCards();
+  initializeCarousel();
+</script>
