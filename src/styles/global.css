@@ -1,4 +1,4 @@
-@import url("https://fonts.cdnfonts.com/css/thegoodmonolith");
+@import url('https://fonts.cdnfonts.com/css/thegoodmonolith');
 
 :root {
   --color-primary: #ffffff;
@@ -29,7 +29,7 @@
 }
 
 body {
-  font-family: "TheGoodMonolith", monospace;
+  font-family: 'TheGoodMonolith', monospace;
   color: var(--color-primary);
   background-color: #111111;
   font-weight: 600;
@@ -126,7 +126,7 @@ body {
   border: none;
   color: #666;
   cursor: pointer;
-  font-family: "TheGoodMonolith", monospace;
+  font-family: 'TheGoodMonolith', monospace;
   font-size: 14px;
   padding: 5px 10px;
   position: relative;
